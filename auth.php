@@ -1,9 +1,19 @@
 <?php
+header("Access-Control-Allow-Origin: *");
+header("Access-Control-Allow-Methods: POST, OPTIONS");
+header("Access-Control-Allow-Headers: Content-Type");
+header("Content-Type: application/json");
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit;
+}
+
 require_once __DIR__ . '/config.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
-    echo json_encode(['error' => 'POST required']);
+    echo json_encode(['error' => 'POST method required.']);
     exit;
 }
 
@@ -14,11 +24,10 @@ $password = trim($d['password'] ?? '');
 
 if (strlen($mobile) !== 10 || strlen($password) < 4) {
     http_response_code(400);
-    echo json_encode(['error' => '10-digit mobile number aur kam se kam 4 character ka password dalein.']);
+    echo json_encode(['error' => 'Please enter a valid 10-digit mobile number and password (min 4 characters).']);
     exit;
 }
 
-// 1. SIGN UP (Naya account database mein banayein)
 if ($action === 'signup') {
     $fullName = trim($d['full_name'] ?? '');
     $role = in_array($d['role'] ?? 'customer', ['customer', 'vendor']) ? $d['role'] : 'customer';
@@ -26,16 +35,15 @@ if ($action === 'signup') {
 
     if ($fullName === '') {
         http_response_code(400);
-        echo json_encode(['error' => 'Full name zaroori hai.']);
+        echo json_encode(['error' => 'Full name is required.']);
         exit;
     }
 
-    // Check karein ki mobile pehle se registered hai ya nahi
     $chk = $pdo->prepare("SELECT id FROM users WHERE mobile = ?");
     $chk->execute([$mobile]);
     if ($chk->fetch()) {
         http_response_code(409);
-        echo json_encode(['error' => 'Ye mobile number pehle se registered hai. Kripya Sign In karein.']);
+        echo json_encode(['error' => 'This mobile number is already registered. Please sign in.']);
         exit;
     }
 
@@ -50,7 +58,7 @@ if ($action === 'signup') {
 
     echo json_encode([
         'status' => 'ok',
-        'message' => 'Account ban gaya hai!',
+        'message' => 'Account created successfully!',
         'user' => [
             'id' => $pdo->lastInsertId(),
             'user_id' => $userIdCode,
@@ -62,7 +70,6 @@ if ($action === 'signup') {
     exit;
 }
 
-// 2. SIGN IN (Database se verify karein)
 if ($action === 'login') {
     $stmt = $pdo->prepare("SELECT id, user_id, full_name, mobile, password_hash, role, is_blocked FROM users WHERE mobile = ?");
     $stmt->execute([$mobile]);
@@ -70,13 +77,13 @@ if ($action === 'login') {
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
         http_response_code(401);
-        echo json_encode(['error' => 'Galat mobile number ya password.']);
+        echo json_encode(['error' => 'Invalid mobile number or password.']);
         exit;
     }
 
     if ((int)$user['is_blocked'] === 1) {
         http_response_code(403);
-        echo json_encode(['error' => 'Aapka account block kiya gaya hai. Support se sampark karein.']);
+        echo json_encode(['error' => 'Your account has been blocked. Please contact support.']);
         exit;
     }
 
@@ -95,4 +102,4 @@ if ($action === 'login') {
 }
 
 http_response_code(400);
-echo json_encode(['error' => 'Invalid action']);
+echo json_encode(['error' => 'Invalid action.']);
