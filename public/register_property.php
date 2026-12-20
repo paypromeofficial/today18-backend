@@ -21,7 +21,20 @@ $owner_name     = trim($_POST['owner_name'] ?? '');
 $mobile         = preg_replace('/\D/', '', $_POST['mobile'] ?? '');
 $email          = trim($_POST['email'] ?? '');
 $password       = trim($_POST['password'] ?? '');
-$manager_mobile = preg_replace('/\D/', '', $_POST['manager_mobile'] ?? '');
+$alt_contacts = [];
+if (!empty($_POST['alt_mobiles']) && is_array($_POST['alt_mobiles'])) {
+    $names = $_POST['alt_names'] ?? [];
+    foreach ($_POST['alt_mobiles'] as $i => $m) {
+        $num = preg_replace('/\D/', '', $m);
+        $nm  = trim($names[$i] ?? '');
+        if ($num !== '') {
+            $alt_contacts[] = $nm !== '' ? ($nm . ' - ' . $num) : $num;
+        }
+    }
+}
+$manager_mobile = !empty($alt_contacts)
+    ? implode(', ', array_slice($alt_contacts, 0, 11))
+    : preg_replace('/\D/', '', $_POST['manager_mobile'] ?? '');
 $referred_by    = trim($_POST['referred_by'] ?? '');
 
 $property_name  = trim($_POST['property_name'] ?? '');
