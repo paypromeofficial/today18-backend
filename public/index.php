@@ -180,4 +180,43 @@ $app->post('/api/admin/ads/{id}', function ($request, $response, $args) use ($ad
     return $response->withHeader('Content-Type', 'application/json');
 });
 
+// --- DISTRICT COORDINATORS ROUTES ---
+$dcFile = __DIR__ . '/coordinators_data.json';
+
+$app->get('/api/admin/coordinators', function ($request, $response) use ($dcFile) {
+    $rows = file_exists($dcFile) ? json_decode(file_get_contents($dcFile), true) : [];
+    $response->getBody()->write(json_encode(is_array($rows) ? $rows : []));
+    return $response->withHeader('Content-Type', 'application/json');
+});
+
+$app->post('/api/admin/coordinators', function ($request, $response) use ($dcFile) {
+    $data = json_decode((string)$request->getBody(), true) ?: [];
+    $rows = file_exists($dcFile) ? json_decode(file_get_contents($dcFile), true) : [];
+    if (!is_array($rows)) $rows = [];
+    $data['id'] = $data['id'] ?? time();
+    $data['ref_code'] = $data['ref_code'] ?? ('DC' . rand(1000, 9999));
+    $data['status'] = $data['status'] ?? 'active';
+    array_unshift($rows, $data);
+    file_put_contents($dcFile, json_encode($rows, JSON_PRETTY_PRINT));
+    $response->getBody()->write(json_encode(['ok' => true, 'coordinator' => $data]));
+    return $response->withHeader('Content-Type', 'application/json');
+});
+
+// Coordinator Login Route
+$app->post('/api/coordinator/login', function ($request, $response) use ($dcFile) {
+    $data = json_decode((string)$request->getBody(), true) ?: [];
+    $contact = trim((string)($data['contact'] ?? ''));
+    $password = (string)($data['password'] ?? '');
+    $rows = file_exists($dcFile) ? json_decode(file_get_contents($dcFile), true) : [];
+    foreach ((is_array($rows) ? $rows : []) as $c) {
+        if (strcasecmp(trim((string)($c['contact'] ?? '')), $contact) === 0 && (string)($c['password'] ?? '') === $password) {
+            unset($c['password']);
+            $response->getBody()->write(json_encode(['ok' => true, 'coordinator' => $c]));
+            return $response->withHeader('Content-Type', 'application/json');
+        }
+    }
+    $response->getBody()->write(json_encode(['ok' => false, 'message' => 'Invalid credentials']));
+    return $response->withHeader('Content-Type', 'application/json');
+});
+
 $app->run();
