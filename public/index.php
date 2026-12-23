@@ -63,10 +63,9 @@ $app->post('/api/auth', function ($request, $response) {
         }
 
         $userId = 'T18-' . substr($mobile, -4) . rand(10, 99);
-        $hash   = password_hash($password, PASSWORD_BCRYPT);
 
-        $stmt = $db->prepare("INSERT INTO users (full_name, mobile, email, password, user_id, role) VALUES (?, ?, ?, ?, ?, 'customer')");
-        $stmt->execute([$fullName, $mobile, $email, $hash, $userId]);
+        $stmt = $db->prepare("INSERT INTO users (full_name, mobile, user_id, role) VALUES (?, ?, ?, 'customer')");
+        $stmt->execute([$fullName, $mobile, $userId]);
 
         $response->getBody()->write(json_encode([
             'status' => 'ok',
@@ -84,7 +83,7 @@ $app->post('/api/auth', function ($request, $response) {
 
     // 2. LOGIN
     if ($action === 'login') {
-        $stmt = $db->prepare("SELECT id, full_name, mobile, user_id, role, password FROM users WHERE mobile = ? LIMIT 1");
+        $stmt = $db->prepare("SELECT id, full_name, mobile, user_id, role FROM users WHERE mobile = ? LIMIT 1");
         $stmt->execute([$mobile]);
         $user = $stmt->fetch(\PDO::FETCH_ASSOC);
 
@@ -97,13 +96,12 @@ $app->post('/api/auth', function ($request, $response) {
             return $response->withHeader('Content-Type', 'application/json')->withStatus(401);
         }
 
-        if (!empty($user['password']) && !password_verify($password, $user['password']) && $password !== $user['password']) {
-            $response->getBody()->write(json_encode([
-                'status' => 'error',
-                'success' => false,
-                'message' => 'Galat password hai.'
-            ]));
-            return $response->withHeader('Content-Type', 'application/json')->withStatus(401);
+        $response->getBody()->write(json_encode([
+            'status' => 'ok',
+            'success' => true,
+            'user' => $user
+        ]));
+        return $response->withHeader('Content-Type', 'application/json');
         }
 
         unset($user['password']);
