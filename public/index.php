@@ -102,15 +102,7 @@ $app->post('/api/auth', function ($request, $response) {
             'user' => $user
         ]));
         return $response->withHeader('Content-Type', 'application/json');
-        }
-
-        unset($user['password']);
-        $response->getBody()->write(json_encode([
-            'status' => 'ok',
-            'success' => true,
-            'user' => $user
-        ]));
-        return $response->withHeader('Content-Type', 'application/json');
+        
     }
 
     // 3. OTP VERIFY (Demo/Live fallback)
