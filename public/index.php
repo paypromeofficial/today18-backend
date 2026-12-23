@@ -21,6 +21,130 @@ $app->add(new \App\Middleware\CorsMiddleware());
 // Auth Routes
 $app->post('/api/auth/otp-verify', [AuthController::class, 'verifyOtp']);
 $app->post('/api/auth/login-userid', [AuthController::class, 'loginWithUserId']);
+// Mobile App Unified Auth Route (login / signup / verify_otp)
+$app->post('/api/auth', function ($request, $response) {
+    $d = (array) $request->getParsedBody();
+    if (empty($d)) {
+        $d = json_decode((string)$request->getBody(), true) ?: [];
+    }
+
+    $action   = trim((string)($d['action'] ?? 'login'));
+    $mobile   = preg_replace('/\D/', '', (string)($d['mobile'] ?? ''));
+    $password = trim((string)($d['password'] ?? ''));
+    $fullName = trim((string)($d['full_name'] ?? 'Today18 User'));
+    $email    = trim((string)($d['email'] ?? ''));
+    $otp      = trim((string)($d['otp'] ?? ''));
+
+    $db = Database::getConnection();
+
+    // 1. SIGN UP
+    if ($action === 'signup') {
+        if (strlen($mobile) !== 10 || empty($password)) {
+            $response->getBody()->write(json_encode([
+                'status' => 'error',
+                'success' => false,
+                'message' => 'Valid 10-digit mobile aur password zaroori hai.'
+            ]));
+            return $response->withHeader('Content-Type', 'application/json')->withStatus(400);
+        }
+
+        // Check if mobile already exists
+        $check = $db->prepare("SELECT id, full_name, mobile, user_id, role FROM users WHERE mobile = ? LIMIT 1");
+        $check->execute([$mobile]);
+        $existing = $check->fetch(\PDO::FETCH_ASSOC);
+        if ($existing) {
+            $response->getBody()->write(json_encode([
+                'status' => 'ok',
+                'success' => true,
+                'user' => $existing,
+                'message' => 'Account pehle se bana hua hai, login ho gaya.'
+            ]));
+            return $response->withHeader('Content-Type', 'application/json');
+        }
+
+        $userId = 'T18-' . substr($mobile, -4) . rand(10, 99);
+        $hash   = password_hash($password, PASSWORD_BCRYPT);
+
+        $stmt = $db->prepare("INSERT INTO users (full_name, mobile, email, password, user_id, role) VALUES (?, ?, ?, ?, ?, 'customer')");
+        $stmt->execute([$fullName, $mobile, $email, $hash, $userId]);
+
+        $response->getBody()->write(json_encode([
+            'status' => 'ok',
+            'success' => true,
+            'user' => [
+                'id' => (int)$db->lastInsertId(),
+                'full_name' => $fullName,
+                'mobile' => $mobile,
+                'user_id' => $userId,
+                'role' => 'customer'
+            ]
+        ]));
+        return $response->withHeader('Content-Type', 'application/json');
+    }
+
+    // 2. LOGIN
+    if ($action === 'login') {
+        $stmt = $db->prepare("SELECT id, full_name, mobile, user_id, role, password FROM users WHERE mobile = ? LIMIT 1");
+        $stmt->execute([$mobile]);
+        $user = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+        if (!$user) {
+            $response->getBody()->write(json_encode([
+                'status' => 'error',
+                'success' => false,
+                'message' => 'Is mobile number se koi account nahi mila. Kripya Sign Up karein.'
+            ]));
+            return $response->withHeader('Content-Type', 'application/json')->withStatus(401);
+        }
+
+        if (!empty($user['password']) && !password_verify($password, $user['password']) && $password !== $user['password']) {
+            $response->getBody()->write(json_encode([
+                'status' => 'error',
+                'success' => false,
+                'message' => 'Galat password hai.'
+            ]));
+            return $response->withHeader('Content-Type', 'application/json')->withStatus(401);
+        }
+
+        unset($user['password']);
+        $response->getBody()->write(json_encode([
+            'status' => 'ok',
+            'success' => true,
+            'user' => $user
+        ]));
+        return $response->withHeader('Content-Type', 'application/json');
+    }
+
+    // 3. OTP VERIFY (Demo/Live fallback)
+    if ($action === 'verify_otp') {
+        if ($otp === '123456') {
+            $response->getBody()->write(json_encode([
+                'status' => 'ok',
+                'success' => true,
+                'user' => [
+                    'user_id' => 'T18-' . substr($mobile, -4),
+                    'full_name' => $fullName,
+                    'mobile' => $mobile,
+                    'role' => 'customer'
+                ]
+            ]));
+            return $response->withHeader('Content-Type', 'application/json');
+        }
+        $response->getBody()->write(json_encode([
+            'status' => 'error',
+            'success' => false,
+            'message' => 'Invalid OTP.'
+        ]));
+        return $response->withHeader('Content-Type', 'application/json')->withStatus(400);
+    }
+
+    $response->getBody()->write(json_encode([
+        'status' => 'error',
+        'success' => false,
+        'message' => 'Invalid action.'
+    ]));
+    return $response->withHeader('Content-Type', 'application/json')->withStatus(400);
+});
 
 // Venue Rate Card & Media Routes
 $app->post('/api/venue/item', [VenueController::class, 'addOrUpdateItem']);
