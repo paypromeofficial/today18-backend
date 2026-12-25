@@ -144,6 +144,29 @@ $app->delete('/api/venue/media/{id}', [VenueController::class, 'deleteMedia']);
 
 // Quotations & Payment Ledger Routes
 $app->post('/api/quotations', [QuotationController::class, 'createQuotation']);
+// Fetch logged-in user's quotations & bookings
+$app->get('/api/quotations/my', function ($request, $response) {
+    $params = $request->getQueryParams();
+    $userId = trim((string)($params['user_id'] ?? ''));
+    $mobile = preg_replace('/\D/', '', (string)($params['mobile'] ?? ''));
+
+    if ($userId === '' && $mobile === '') {
+        $response->getBody()->write(json_encode(['status' => 'ok', 'data' => []]));
+        return $response->withHeader('Content-Type', 'application/json');
+    }
+
+    $db = Database::getConnection();
+    $stmt = $db->prepare("
+        SELECT * FROM quotations
+        WHERE user_id = ? OR customer_mobile = ?
+        ORDER BY id DESC
+    ");
+    $stmt->execute([$userId, $mobile]);
+    $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+    $response->getBody()->write(json_encode(['status' => 'ok', 'data' => $rows]));
+    return $response->withHeader('Content-Type', 'application/json');
+});
 $app->post('/api/quotations/payment', [QuotationController::class, 'submitPayment']);
 
 // Existing Admin Power Routes
